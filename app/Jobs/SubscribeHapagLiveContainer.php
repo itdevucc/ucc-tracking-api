@@ -79,6 +79,8 @@ class SubscribeHapagLiveContainer implements ShouldBeUnique, ShouldQueue
             Log::warning('Falló el alta de HL Live.', [
                 'container_id' => $this->containerId,
                 'http_status' => $exception instanceof RequestException ? $exception->response->status() : null,
+                'package_name' => $attributes['packageName'],
+                'provider_reason' => $exception instanceof RequestException ? $this->providerReason($exception) : null,
                 'error_type' => $exception::class,
             ]);
 
@@ -95,6 +97,28 @@ class SubscribeHapagLiveContainer implements ShouldBeUnique, ShouldQueue
             Log::warning('No se confirmó el alta de HL Live.', ['container_id' => $this->containerId]);
 
         }
+
+    }
+
+    private function providerReason(RequestException $exception): ?string
+    {
+
+        if ($exception->response->status() !== 403) {
+
+            return null;
+
+        }
+
+        $body = strtolower($exception->response->body());
+
+        return match (true) {
+
+            str_contains($body, 'not yet valid') => 'package_not_yet_valid',
+            str_contains($body, 'expired') => 'expired',
+            str_contains($body, 'not allowed'), str_contains($body, 'not authorized') => 'not_authorized',
+            default => 'forbidden_unspecified',
+
+        };
 
     }
 
