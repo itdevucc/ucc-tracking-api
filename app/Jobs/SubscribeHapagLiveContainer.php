@@ -20,7 +20,7 @@ class SubscribeHapagLiveContainer implements ShouldBeUnique, ShouldQueue
 
     public int $uniqueFor = 900;
 
-    public function __construct(public readonly int $containerId)
+    public function __construct(public readonly int $containerId, public bool $manual = false)
     {
 
         $this->onQueue('tracking');
@@ -39,7 +39,7 @@ class SubscribeHapagLiveContainer implements ShouldBeUnique, ShouldQueue
 
         $container = TrackingContainer::find($this->containerId);
 
-        if (! config('tracking.hapag_live.auto_subscribe') || ! $container?->isReefer() || $container->hapag_live_subscription_id) {
+        if ((! $this->manual && ! config('tracking.hapag_live.auto_subscribe')) || ! $container?->isReefer() || $container->hapag_live_subscription_id) {
 
             return;
 
