@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\TrackingContainer;
 use App\Models\TrackingShipment;
 use App\Tracking\HapagLiveClient;
+use App\Tracking\HapagLiveCallback;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -57,7 +58,7 @@ class SubscribeHapagLiveContainer implements ShouldBeUnique, ShouldQueue
             'carrierBookingReference' => $shipment->booking_reference,
             'equipmentReference' => $container->equipment_reference,
             'packageName' => config('tracking.hapag_live.package_name'),
-            'callbackUrl' => config('tracking.hapag_live.callback_url'),
+            'callbackUrl' => HapagLiveCallback::url($shipment->booking_reference, $container->equipment_reference),
             'secret' => config('tracking.hapag_live.callback_secret'),
         ];
 

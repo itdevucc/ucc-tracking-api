@@ -40,6 +40,13 @@ excepción del cliente; el comando muestra solo el estado para evitar revelar da
 
 ## Recepción y consulta de telemetría
 
+Para recibir directamente en Tracking API, configure
+`HAPAG_LIVE_CALLBACK_URL=https://tapi.ucclog.com/api/v1/hapag-live/callback`.
+El job agrega el booking y una clave de URL derivada del secreto para cada
+contenedor. Hapag-Lloyd debe conservar esos parámetros al hacer el POST.
+La clave valida el acceso al callback y debe mantenerse fuera de los logs de URL.
+El callback acepta un evento con `metadata` y `payload`, o dentro de `event`.
+
 El receptor de confianza reenvía el JSON de la captura a
 `POST /api/v1/hapag-live/events` con un token Bearer que tenga `tracking:write`.
 El cuerpo contiene `booking_db` y `event` con `metadata` y `payload`.

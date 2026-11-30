@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\ApiTokenController;
+use App\Http\Controllers\Api\HapagLiveCallbackController;
 use App\Http\Controllers\Api\HapagLiveEventController;
 use App\Http\Controllers\Api\HapagLiveTemperatureController;
 use App\Http\Controllers\Api\TrackingController;
@@ -10,6 +11,9 @@ use Illuminate\Support\Facades\Route;
 Route::post('/auth/tokens', [ApiTokenController::class, 'store'])
     ->middleware('throttle:api-token')
     ->name('api.tokens.store');
+
+Route::post('/v1/hapag-live/callback', HapagLiveCallbackController::class)
+    ->name('api.hapag-live.callback');
 
 Route::middleware('auth:sanctum')->group(function () {
 
