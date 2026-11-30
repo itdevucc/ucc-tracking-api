@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Console\Commands;
+namespace App\Console\Commands\Shared\Bookings;
 
 use App\Jobs\SyncTrackingShipment;
 use App\Tracking\BookingImporter;

@@ -49,6 +49,7 @@ class MscServiceBusClient
             throw new RuntimeException('Configuración SAS de Service Bus incompleta o inválida.');
 
         }
+
         if (isset($parts['entitypath']) && trim($parts['entitypath'], '/') !== $queue) {
 
             throw new RuntimeException('EntityPath no coincide con MSC_SERVICE_BUS_QUEUE.');
@@ -94,11 +95,13 @@ class MscServiceBusClient
             return null;
 
         }
+
         if ($response->status() !== 201) {
 
             throw new RuntimeException('Service Bus: recepción fallida (HTTP '.$response->status().').');
 
         }
+
         $location = $response->header('Location');
 
         $this->validateLocation($location);

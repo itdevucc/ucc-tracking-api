@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Console\Commands;
+namespace App\Console\Commands\Shared\Catalog;
 
 use App\Models\TrackingLocation;
 use App\Tracking\LocationCatalogMatcher;

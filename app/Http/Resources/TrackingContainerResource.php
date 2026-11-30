@@ -26,6 +26,7 @@ class TrackingContainerResource extends JsonResource
             'container_number' => $this->equipment_reference,
             'transport_document_reference' => $documents->isEmpty() ? null : $documents->implode(', '),
             'iso_code' => $this->iso_equipment_code,
+            'has_hapag_live' => filled($this->hapag_live_subscription_id),
             'status' => $events->last()?->canonical_status ?? $this->canonical_status,
             'event_count' => $events->count(),
             'equipment_type' => $this->iso_equipment_code,

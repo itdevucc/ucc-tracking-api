@@ -22,9 +22,9 @@ return [
         ))),
     ],
     'sync' => [
-        'interval_minutes' => (int)env('TRACKING_SYNC_INTERVAL_MINUTES', 60),
-        'batch_size' => (int)env('TRACKING_SYNC_BATCH_SIZE', 100),
-        'max_failures' => (int)env('TRACKING_SYNC_MAX_FAILURES', 8),
+        'interval_minutes' => (int) env('TRACKING_SYNC_INTERVAL_MINUTES', 60),
+        'batch_size' => (int) env('TRACKING_SYNC_BATCH_SIZE', 100),
+        'max_failures' => (int) env('TRACKING_SYNC_MAX_FAILURES', 8),
     ],
     'ingestion_version' => env('TRACKING_INGESTION_VERSION', '2'),
     'hapag_lloyd' => [
@@ -32,6 +32,15 @@ return [
         'base_url' => env('HAPAG_TRACKING_BASE_URL', 'https://api.hlag.com/hlag/external/v2/events'),
         'client_id' => env('HAPAG_CLIENT_ID'),
         'client_secret' => env('HAPAG_CLIENT_SECRET'),
+    ],
+    'hapag_live' => [
+        'auto_subscribe' => env('HAPAG_LIVE_AUTO_SUBSCRIBE', false),
+        'base_url' => env('HAPAG_LIVE_BASE_URL', 'https://api.hlag.com/hlag/external/v3/reefer'),
+        'client_id' => env('HAPAG_LIVE_CLIENT_ID'),
+        'client_secret' => env('HAPAG_LIVE_CLIENT_SECRET'),
+        'callback_url' => env('HAPAG_LIVE_CALLBACK_URL'),
+        'callback_secret' => env('HAPAG_LIVE_CALLBACK_SECRET'),
+        'package_name' => env('HAPAG_LIVE_PACKAGE_NAME'),
     ],
     'msc' => [
         'service_bus' => [
@@ -49,6 +58,5 @@ return [
         'private_key_path' => env('MSC_PRIVATE_KEY_PATH'),
         'certificate_password' => env('MSC_CERTIFICATE_PASSWORD'),
     ],
-
 
 ];

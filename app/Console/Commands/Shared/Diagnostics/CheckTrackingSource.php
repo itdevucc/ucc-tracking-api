@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Console\Commands;
+namespace App\Console\Commands\Shared\Diagnostics;
 
 use App\Tracking\OperationalBookingRepository;
 use Illuminate\Console\Command;

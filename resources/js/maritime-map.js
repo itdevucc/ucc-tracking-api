@@ -99,28 +99,8 @@ export async function mountMaritimeMap(element, points, notify) {
       }
 
       const ports = this.normalizedPorts();
-      const bounds = L.latLngBounds(ports.map((port) => [port.lat, port.lng]));
-
-      ports.forEach((port, index) => {
-        const marker = L.circleMarker([port.lat, port.lng], {
-          radius: index === 0 || index === ports.length - 1 ? 7 : 5,
-          color: "#ffffff",
-          weight: 2,
-          fillColor: port.isActual ? "#168247" : "#d18b00",
-          fillOpacity: 1,
-        }).addTo(this.portLayer);
-
-        const eventInfo = this.eventTooltip(port, index);
-        marker.bindTooltip(eventInfo, {
-          direction: "top",
-          opacity: 0.96,
-          className: "maritime-event-tooltip",
-        });
-        marker.bindPopup(eventInfo.cloneNode(true), {
-          className: "maritime-event-popup",
-          maxWidth: 320,
-        });
-      });
+      const bounds = L.latLngBounds([]);
+      let displayLongitude = ports[0]?.lng;
 
       if (ports.length >= 2) {
         this.routeLayer = L.layerGroup().addTo(this.map);
@@ -131,7 +111,10 @@ export async function mountMaritimeMap(element, points, notify) {
           const to = ports[index];
           const isLand = to.routeType === "LAND";
           const segment = this.segmentCoordinates(from, to, isLand);
-          const coordinates = segment.coordinates;
+          const coordinates = this.unwrapCoordinates(segment.coordinates, displayLongitude);
+          from.displayLng = coordinates[0][1];
+          to.displayLng = coordinates[coordinates.length - 1][1];
+          displayLongitude = to.displayLng;
 
           usesFallback = usesFallback || segment.usesFallback;
 
@@ -155,6 +138,28 @@ export async function mountMaritimeMap(element, points, notify) {
           "Se necesitan al menos dos puertos con coordenadas para calcular la ruta.";
       }
 
+      ports.forEach((port, index) => {
+        bounds.extend([port.lat, port.displayLng ?? port.lng]);
+        const marker = L.circleMarker([port.lat, port.displayLng ?? port.lng], {
+          radius: index === 0 || index === ports.length - 1 ? 7 : 5,
+          color: "#ffffff",
+          weight: 2,
+          fillColor: port.isActual ? "#168247" : "#d18b00",
+          fillOpacity: 1,
+        }).addTo(this.portLayer);
+
+        const eventInfo = this.eventTooltip(port, index);
+        marker.bindTooltip(eventInfo, {
+          direction: "top",
+          opacity: 0.96,
+          className: "maritime-event-tooltip",
+        });
+        marker.bindPopup(eventInfo.cloneNode(true), {
+          className: "maritime-event-popup",
+          maxWidth: 320,
+        });
+      });
+
       if (bounds.isValid()) {
         this.mapBounds = bounds;
       } else {
@@ -163,6 +168,16 @@ export async function mountMaritimeMap(element, points, notify) {
 
       this.drawVessel();
       this.$nextTick(() => this.scheduleFit());
+    },
+
+    // Leaflet necesita longitudes continuas al cruzar el antimeridiano.
+    unwrapCoordinates(coordinates, referenceLongitude) {
+      let previous = referenceLongitude;
+      return coordinates.map(([lat, lng]) => {
+        const longitude = lng + 360 * Math.round((previous - lng) / 360);
+        previous = longitude;
+        return [lat, longitude];
+      });
     },
 
     segmentCoordinates(from, to, isLand) {
@@ -250,7 +265,10 @@ export async function mountMaritimeMap(element, points, notify) {
       if (!this.isValidPoint(this.vesselPoint)) return;
 
       L.circleMarker(
-        [Number(this.vesselPoint.lat), Number(this.vesselPoint.lng)],
+        this.unwrapCoordinates(
+          [[Number(this.vesselPoint.lat), Number(this.vesselPoint.lng)]],
+          this.mapBounds?.getCenter().lng ?? Number(this.vesselPoint.lng)
+        )[0],
         {
           radius: 8,
           color: "#ffffff",

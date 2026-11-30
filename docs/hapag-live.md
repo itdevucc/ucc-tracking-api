@@ -1,0 +1,58 @@
+# HL Live — suscripciones 3.0.7
+
+Cliente: `App\Tracking\HapagLiveClient`. Comando: `php artisan tracking:hapag-live`.
+Contrato fuente: `HL LIVE Subscription-v3.0.7.yaml` proporcionado por el usuario.
+URL de producción: `https://api.hlag.com/hlag/external/v3/reefer`.
+
+Configurar las variables `HAPAG_LIVE_*` de `.env.example`. Las credenciales deben
+tener acceso al producto HL Live; no se asume que las de Track & Trace lo tengan.
+`HAPAG_LIVE_PACKAGE_NAME` debe coincidir con el paquete contratado.
+`HAPAG_LIVE_CALLBACK_URL` debe apuntar a un receptor de eventos ya operativo.
+`HAPAG_LIVE_CALLBACK_SECRET` se envía como `secret` sin transformaciones; el YAML
+solo establece un máximo de 255 caracteres, sin definir su codificación.
+Tras cambiar configuración cacheada, ejecutar `php artisan config:clear`.
+
+```sh
+php artisan tracking:hapag-live list --limit=100 --sort=subscriptionCreatedDateTime:DESC
+php artisan tracking:hapag-live show --id=SUBSCRIPTION_ID
+php artisan tracking:hapag-live create --booking=123456789 --container=APZU4812090
+php artisan tracking:hapag-live update --id=SUBSCRIPTION_ID --booking=123456789 --container=APZU4812090
+php artisan tracking:hapag-live secret --id=SUBSCRIPTION_ID
+php artisan tracking:hapag-live stop --id=SUBSCRIPTION_ID
+```
+
+`create` registra una suscripción real; `update` envía el cuerpo completo definido
+por la configuración y opciones, no un parche. `secret` envía el secreto configurado.
+`stop` cancela la suscripción. El comando no imprime secretos ni URLs de callback.
+Para activar el alta automática, aplicar la migración y configurar
+`HAPAG_LIVE_AUTO_SUBSCRIBE=true` con un callback operativo. Cada sincronización
+exitosa de Hapag-Lloyd encola en `tracking` los contenedores refrigerados que
+todavía no tienen ID de suscripción guardado. Un contenedor sin código ISO queda
+pendiente hasta que Track & Trace informe su tipo.
+
+El cliente expone las seis operaciones del contrato y devuelve la respuesta HTTP.
+En el alta, HTTP 201 significa creada; HTTP 200 significa que ya existe y puede
+devolver un objeto Error sin subscriptionId. Use list para obtener el ID.
+El listado usa limit y sort; el contrato no describe paginación por cursor.
+Las mutaciones no se reintentan automáticamente: ante un timeout, consultar el
+estado remoto antes de repetir. Los errores HTTP conservan su respuesta en la
+excepción del cliente; el comando muestra solo el estado para evitar revelar datos.
+
+## Recepción y consulta de telemetría
+
+El receptor de confianza reenvía el JSON de la captura a
+`POST /api/v1/hapag-live/events` con un token Bearer que tenga `tracking:write`.
+El cuerpo contiene `booking_db` y `event` con `metadata` y `payload`.
+El callback configurado en Hapag-Lloyd debe apuntar a ese receptor. La captura
+recibida figura sin firma y esta ruta autentica al receptor que reenvía el evento.
+
+El API guarda el JSON recibido en `hapag_live_events` y deduplica por contenedor
+e ID del evento. Para eventos `MEAS` con `returnAir`, guarda la lectura en UTC y
+normaliza las temperaturas en °C. `temperature_celsius` es el aire de retorno.
+La ruta responde 201 al guardar y 200 a un reenvío del mismo evento.
+
+El ERP consulta `GET /api/v1/tracking/{booking}/temperatures` con `tracking:read`.
+El parámetro opcional `container` filtra por contenedor.
+
+Pruebas locales con HTTP simulado:
+`php artisan test --compact --filter=HapagLiveClientTest`.

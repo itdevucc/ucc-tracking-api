@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Console\Commands;
+namespace App\Console\Commands\Shared\Catalog;
 
 use App\Models\TrackingLocationCatalog;
 use Illuminate\Console\Command;
@@ -81,7 +81,11 @@ class ImportTrackingLocationCatalog extends Command
 
         TrackingLocationCatalog::query()->upsert(
             $rows,
-            ['un_location_code', 'terminal_code', 'valid_from'],
+            [
+                'un_location_code',
+                'terminal_code',
+                'valid_from'
+            ],
             [
                 'alternative_un_location_code',
                 'name',

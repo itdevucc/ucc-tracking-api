@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Console\Commands;
+namespace App\Console\Commands\Msc\ServiceBus;
 
 use App\Tracking\MscServiceBusFailure;
 use App\Tracking\MscServiceBusProcessor;

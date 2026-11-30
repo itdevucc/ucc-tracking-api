@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Console\Commands;
+namespace App\Console\Commands\Msc\ServiceBus;
 
 use App\Tracking\MscServiceBusClient;
 use App\Tracking\MscServiceBusInbox;
@@ -50,6 +50,7 @@ class ConsumeMscServiceBus extends Command
             });
 
         }
+
         $this->info('Escuchando MSC. Los mensajes se guardan como PENDING; ejecuta msc:process para aplicarlos al tracking.');
 
         do {
@@ -89,6 +90,7 @@ class ConsumeMscServiceBus extends Command
                     return self::FAILURE;
 
                 }
+
                 sleep(5);
 
             }

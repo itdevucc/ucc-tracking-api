@@ -59,7 +59,7 @@ class SyncTrackingShipment implements ShouldBeUnique, ShouldQueue
             'tracking_shipment_id' => $shipment->id,
             'status' => 'RUNNING',
             'request_parameters' => [
-                'booking_reference' => $shipment->booking_reference
+                'booking_reference' => $shipment->booking_reference,
             ],
             'started_at' => now(),
         ]);
@@ -99,6 +99,28 @@ class SyncTrackingShipment implements ShouldBeUnique, ShouldQueue
             ]);
 
             throw $exception;
+
+        }
+
+        if ($shipment->carrier->connector === 'hapag-lloyd' && config('tracking.hapag_live.auto_subscribe')) {
+
+            try {
+
+                foreach ($shipment->containers()->whereNull('hapag_live_subscription_id')->get() as $container) {
+
+                    if ($container->isReefer()) {
+
+                        SubscribeHapagLiveContainer::dispatch($container->id);
+
+                    }
+
+                }
+
+            } catch (Throwable $exception) {
+
+                report($exception);
+
+            }
 
         }
 
