@@ -11,6 +11,59 @@ use Illuminate\Http\Request;
 
 class TrackingController extends Controller
 {
+    /** Read stored tracking in bounded batches; never contact carriers from a report. */
+    public function batch(Request $request): JsonResponse
+    {
+
+        $input = $request->validate([
+            'bookings' => ['required', 'array', 'min:1', 'max:100'],
+            'bookings.*.booking_number' => ['required', 'string', 'max:100'],
+            'bookings.*.carrier' => ['required', 'string', 'max:10'],
+        ]);
+
+        $bookings = collect($input['bookings'])->unique(fn ($item) => strtoupper($item['carrier']).'|'.$item['booking_number']);
+
+        $shipments = TrackingShipment::query()
+            ->where(function ($query) use ($bookings) {
+
+                foreach ($bookings as $item) {
+
+                    $query->orWhere(fn ($query) => $query
+                        ->where('booking_reference', $item['booking_number'])
+                        ->whereHas('carrier', fn ($query) => $query->where('scac', strtoupper($item['carrier']))));
+
+                }
+
+            })
+            ->with([
+                'carrier',
+                'containers.events.location.catalog',
+                'containers.events.transportCall.location.catalog',
+                'events.location.catalog',
+                'events.transportCall.location.catalog',
+            ])
+            ->orderByDesc('last_synced_at')->orderByDesc('id')->get()
+            ->unique(fn ($shipment) => strtoupper($shipment->carrier->scac).'|'.$shipment->booking_reference);
+
+        $data = new \stdClass;
+
+        foreach ($shipments as $shipment) {
+
+            $booking = (string) $shipment->booking_reference;
+
+            $carrier = strtoupper($shipment->carrier->scac);
+
+            $data->{$booking} ??= new \stdClass;
+
+            $data->{$booking}->{$carrier} = (new TrackingShipmentResource($shipment))->resolve($request);
+
+        }
+
+        return response()->json(['status' => 200, 'data' => $data])
+            ->header('Cache-Control', 'no-store, private');
+
+    }
+
     public function show(Request $request, string $booking, CarrierTrackingAvailability $availability): JsonResponse
     {
 

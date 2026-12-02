@@ -33,6 +33,10 @@ Route::middleware('auth:sanctum')->group(function () {
         ->middleware('ability:tracking:read')
         ->name('api.tracking.temperatures');
 
+    Route::post('/v1/tracking/batch', [TrackingController::class, 'batch'])
+        ->middleware('ability:tracking:read')
+        ->name('api.tracking.batch');
+
     Route::get('/v1/tracking/{booking}', [TrackingController::class, 'show'])
         ->middleware('ability:tracking:read')
         ->name('api.tracking.show');

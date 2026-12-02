@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Tracking\HapagLiveCallback;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class HapagLiveCallbackController extends Controller
 {
@@ -22,12 +23,24 @@ class HapagLiveCallbackController extends Controller
 
         $equipment = data_get($event, 'payload.equipmentReference');
 
-        abort_unless(
-            filled(config('tracking.hapag_live.callback_secret'))
-                && is_string($booking) && is_string($key) && is_string($equipment)
-                && hash_equals(HapagLiveCallback::key($booking, $equipment), $key),
-            403,
-        );
+        $reason = match (true) {
+
+            blank(config('tracking.hapag_live.callback_secret')) => 'missing_server_secret',
+            ! is_string($booking) || $booking === '' => 'missing_booking',
+            ! is_string($key) || $key === '' => 'missing_key',
+            ! is_string($equipment) || $equipment === '' => 'missing_equipment',
+            ! hash_equals(HapagLiveCallback::key($booking, $equipment), $key) => 'key_mismatch',
+            default => null,
+
+        };
+
+        if ($reason !== null) {
+
+            Log::warning('Callback HL Live rechazado.', ['reason' => $reason]);
+
+            abort(403);
+
+        }
 
         $request->merge(['booking_db' => $booking, 'event' => $event]);
 

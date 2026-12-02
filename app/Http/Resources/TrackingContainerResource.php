@@ -2,10 +2,11 @@
 
 namespace App\Http\Resources;
 
-use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\JsonResource;
 use App\Tracking\DcsaEventFields;
 use App\Tracking\TrackingEventSchedule;
+use App\Tracking\TrackingReportEvents;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
 
 class TrackingContainerResource extends JsonResource
 {
@@ -19,6 +20,10 @@ class TrackingContainerResource extends JsonResource
         $arrival = TrackingEventSchedule::select($events, ['ARRI', 'DISC'], true);
 
         $documents = $events->flatMap(fn ($event) => DcsaEventFields::transportDocuments(['references' => $event->references ?? []]))->unique()->sort()->values();
+
+        $reportEvents = TrackingReportEvents::summarize($events);
+
+        $serialize = fn ($event) => $event ? (new TrackingEventResource($event))->resolve($request) : null;
 
         return [
             'id' => $this->id,
@@ -35,6 +40,13 @@ class TrackingContainerResource extends JsonResource
             'arrival_event' => $arrival ? (new TrackingEventResource($arrival))->resolve($request) : null,
             'last_event' => $events->last() ? (new TrackingEventResource($events->last()))->resolve($request) : null,
             'events' => TrackingEventResource::collection($events)->resolve($request),
+            'report_events' => [
+                'first_event' => $serialize($reportEvents['first_event']),
+                'last_event' => $serialize($reportEvents['last_event']),
+                // Includes POL, every transshipment port and POD, without relying on map coordinates.
+                'departure_events_by_port' => (object) $reportEvents['departure_events_by_port']->map($serialize)->all(),
+                'arrival_events_by_port' => (object) $reportEvents['arrival_events_by_port']->map($serialize)->all(),
+            ],
         ];
 
     }
