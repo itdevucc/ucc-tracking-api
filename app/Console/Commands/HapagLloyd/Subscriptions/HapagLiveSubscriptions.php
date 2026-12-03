@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands\HapagLloyd\Subscriptions;
 
+use App\Tracking\HapagLiveCallback;
 use App\Tracking\HapagLiveClient;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\ConnectionException;
@@ -60,6 +61,21 @@ class HapagLiveSubscriptions extends Command
             'carrierBookingReference' => $this->option('booking'),
             'equipmentReference' => $this->option('container'),
         ], fn ($value) => $value !== null && $value !== '');
+
+        if (in_array($action, ['create', 'update'], true)
+            && rtrim((string) parse_url($body['callbackUrl'] ?? '', PHP_URL_PATH), '/') === '/api/v1/hapag-live/callback') {
+
+            if (blank($body['carrierBookingReference'] ?? null) || blank($body['equipmentReference'] ?? null)) {
+
+                $this->error('El callback directo requiere --booking y --container para generar el token.');
+
+                return self::FAILURE;
+
+            }
+
+            $body['callbackUrl'] = HapagLiveCallback::url($body['carrierBookingReference'], $body['equipmentReference']);
+
+        }
 
         try {
 

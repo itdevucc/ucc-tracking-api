@@ -15,14 +15,15 @@ class HapagLiveCallback
 
         }
 
-        return $url.(str_contains($url, '?') ? '&' : '?').http_build_query([
-            'booking' => $booking,
-            'key' => self::key($booking, $equipment),
+        $url = preg_replace('/[?#].*$/', '', $url);
+
+        return $url.'?'.http_build_query([
+            'token' => self::token($booking, $equipment),
         ], '', '&', PHP_QUERY_RFC3986);
 
     }
 
-    public static function key(string $booking, string $equipment): string
+    public static function token(string $booking, string $equipment): string
     {
 
         return hash_hmac('sha256', $booking.'|'.strtoupper(trim($equipment)), (string) config('tracking.hapag_live.callback_secret'));

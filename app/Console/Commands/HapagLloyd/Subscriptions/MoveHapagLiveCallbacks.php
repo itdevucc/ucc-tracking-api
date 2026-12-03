@@ -14,6 +14,7 @@ class MoveHapagLiveCallbacks extends Command
     protected $signature = 'tracking:hapag-live-move-callbacks
         {--booking= : Limitar a un booking}
         {--limit=1000 : Máximo de suscripciones a consultar en HL Live}
+        {--all-local : Incluir bookings locales finalizados o con sincronización desactivada}
         {--apply : Actualizar callbacks y guardar los IDs confirmados}';
 
     protected $description = 'Mueve a TAPI las suscripciones existentes de bookings activos de Hapag-Lloyd';
@@ -86,8 +87,9 @@ class MoveHapagLiveCallbacks extends Command
             ));
 
         $shipments = TrackingShipment::query()
-            ->where('sync_enabled', true)
-            ->whereNull('tracking_completed_at')
+            ->when(! $this->option('all-local'), fn ($query) => $query
+                ->where('sync_enabled', true)
+                ->whereNull('tracking_completed_at'))
             ->whereHas('carrier', fn ($query) => $query->where('connector', 'hapag-lloyd'))
             ->when($booking !== null, fn ($query) => $query->where('booking_reference', $booking))
             ->with('containers')
