@@ -22,7 +22,7 @@
                 <span>Naviera de salida <strong x-text="shipment.carrier_departure_name || shipment.carrier_name"></strong></span>
                 <span>ETD <strong x-text="date(shipment.etd || shipment.pol_etd)"></strong></span>
                 <span>ETA <strong x-text="date(shipment.eta || shipment.pod_eta)"></strong></span>
-                <span>BL <strong x-text="shipment.transport_document_reference || shipment.bl_number || '—'"></strong></span>
+                <span x-show="!selectedContainer">BL <strong x-text="shipment.transport_document_reference || shipment.bl_number || '—'"></strong></span>
                 <span>Nave <strong x-text="shipment.vessel?.name || shipment.vessel_name || '—'"></strong></span>
                 <span>Contenedores <strong x-text="shipment.container_count || shipment.containers.length"></strong></span>
             </div>
@@ -35,9 +35,15 @@
             <template x-for="container in shipment.containers" :key="container.id">
                 <button type="button" class="container-chip" :class="{ active: selected === String(container.id) }" :aria-pressed="selected === String(container.id)" @click="selectContainer(container.id)">
                     <strong x-text="container.container_number || 'Sin número'"></strong>
-                    <small x-show="container.transport_document_reference" x-text="'BL ' + (container.transport_document_reference || '')"></small>
                 </button>
             </template>
+        </div>
+        <div class="events-title" x-show="selectedContainer" aria-live="polite" aria-atomic="true">
+            <strong x-text="'BL de ' + (selectedContainer?.container_number || 'este contenedor')"></strong>
+            <template x-for="bl in (selectedContainer?.bl_numbers || [])" :key="bl">
+                <span class="bl-chip" x-text="bl"></span>
+            </template>
+            <span x-show="!selectedContainer?.bl_numbers?.length">Sin BL asociado</span>
         </div>
         <div class="maritime-map-wrap"><div x-ref="maritimeMap" class="maritime-map" role="region" aria-label="Mapa de la ruta del contenedor seleccionado"></div></div>
         <p x-cloak x-show="mapError" class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" x-text="mapError"></p>
@@ -45,7 +51,6 @@
         <section class="events-section" x-show="shipment">
             <div class="events-title">
                 <strong x-text="selectedContainer ? 'Contenedor ' + selectedContainer.container_number : 'Eventos generales del booking'"></strong>
-                <span class="bl-chip" x-show="selectedContainer?.transport_document_reference" x-text="'BL ' + (selectedContainer?.transport_document_reference || '')"></span>
                 <span x-text="(selectedContainer?.equipment_type || '—') + ' · ' + events.length + ' eventos'"></span>
             </div>
             <div class="table-responsive">

@@ -2,8 +2,6 @@
 
 namespace App\Console\Commands;
 
-use App\Models\TrackingRawPayload;
-use App\Models\TrackingShipment;
 use App\Tracking\ContainerBlLinks;
 use App\Tracking\DcsaEventFields;
 use Illuminate\Console\Command;
@@ -11,7 +9,9 @@ use Illuminate\Support\Facades\DB;
 
 class RecoverContainerBls extends Command
 {
-    protected $signature = 'tracking:recover-bls {--shipment= : ID interno del booking} {--apply : Guardar relaciones}';
+    protected $signature = 'tracking:recover-bls {--shipment= : ID interno del booking} {--apply : Guardar relaciones}
+        {--after=0 : Último ID de payload de un lote completado}';
+
     protected $description = 'Recupera relaciones explícitas de BL con contenedores existentes';
 
     public function handle(): int
@@ -19,7 +19,9 @@ class RecoverContainerBls extends Command
 
         $id = $this->option('shipment');
 
-        if ($id !== null && (! ctype_digit($id) || (int) $id < 1)) {
+        $after = $this->option('after');
+
+        if (($id !== null && (! ctype_digit($id) || (int) $id < 1)) || ! ctype_digit($after)) {
 
             return self::INVALID;
 
@@ -27,9 +29,10 @@ class RecoverContainerBls extends Command
 
         $apply = $this->option('apply');
 
-        $read = $matched = $missing = 0;
-
-        $query = TrackingRawPayload::where('processing_status', 'PROCESSED')->whereNotNull('tracking_shipment_id');
+        $query = DB::table('tracking_raw_payloads')
+            ->where('processing_status', 'PROCESSED')
+            ->whereNotNull('tracking_shipment_id')
+            ->where('id', '>', (int) $after);
 
         if ($id !== null) {
 
@@ -37,63 +40,246 @@ class RecoverContainerBls extends Command
 
         }
 
-        $query->chunkById(50, function ($batch) use ($apply, &$read, &$matched, &$missing) {
+        $end = (clone $query)->max('id') ?? 0;
 
-            foreach ($batch->groupBy('tracking_shipment_id') as $shipmentId => $rows) {
+        $query->where('id', '<=', $end);
 
-                DB::transaction(function () use ($apply, $shipmentId, $rows, &$read, &$matched, &$missing) {
+        $total = (clone $query)->count();
 
-                    $shipment = TrackingShipment::query()->when($apply, fn ($q) => $q->lockForUpdate())->findOrFail($shipmentId);
+        $this->info(($apply ? 'Aplicando' : 'Simulando')." | $total payloads hasta ID $end");
 
-                    $containers = $shipment->containers()->get()->keyBy('equipment_reference');
+        $read = $matched = $missing = 0;
 
-                    foreach ($rows as $raw) {
+        $query->select('id', 'tracking_shipment_id', 'payload', 'created_at', 'received_at')
+            ->chunkById(200, function ($batch) use ($apply, $total, &$read, &$matched, &$missing) {
 
-                        $read++;
+                $groups = [];
 
-                        foreach ($raw->payload ?? [] as $event) {
+                foreach ($batch as $raw) {
 
-                            if (! is_array($event) || ! ($equipment = DcsaEventFields::equipmentReference($event))) {
+                    $first = min($raw->created_at ?? $raw->received_at, $raw->received_at);
 
-                                continue;
+                    foreach (json_decode($raw->payload, true, 512, JSON_THROW_ON_ERROR) ?? [] as $event) {
 
-                            }
+                        if (! is_array($event) || ! ($documents = ContainerBlLinks::documents($event))
+                            || ! ($equipment = DcsaEventFields::equipmentReference($event))) {
 
-                            if (! ContainerBlLinks::documents($event)) {
+                            continue;
 
-                                continue;
+                        }
 
-                            }
+                        $group = &$groups[$raw->tracking_shipment_id][$equipment];
 
-                            if (! ($container = $containers->get($equipment))) {
+                        $group['count'] = ($group['count'] ?? 0) + 1;
 
-                                $missing++;
+                        foreach ($documents as $number) {
 
-                                continue;
+                            $previous = $group['documents'][$number] ?? null;
 
-                            }
+                            $group['documents'][$number] = [
+                                'first_seen_at' => min($previous['first_seen_at'] ?? $first, $first),
+                                'last_seen_at' => max($previous['last_seen_at'] ?? $raw->received_at, $raw->received_at),
+                            ];
 
-                            $matched++;
+                        }
 
-                            if ($apply) {
+                        unset($group);
 
-                                ContainerBlLinks::record($container, $event, $raw->getRawOriginal('received_at'), $raw->getRawOriginal('created_at'));
+                    }
 
-                            }
+                }
+
+                if ($groups) {
+
+                    [$found, $absent] = $apply
+                        ? DB::transaction(fn () => $this->process($groups, true), 3)
+                        : $this->process($groups, false);
+
+                    $matched += $found;
+
+                    $missing += $absent;
+
+                }
+
+                $read += $batch->count();
+
+                $this->line("$read/$total | Eventos con BL y contenedor $matched | Último payload ".$batch->last()->id);
+
+            });
+
+        $this->info(($apply ? 'Aplicado' : 'Simulación')." | Payloads $read | Eventos con BL y contenedor $matched | Sin contenedor registrado $missing");
+
+        return self::SUCCESS;
+
+    }
+
+    private function process(array $groups, bool $apply): array
+    {
+
+        $ids = array_keys($groups);
+
+        if ($apply) {
+
+            // Same lock order as ingestion. Decode payloads before taking locks.
+            DB::table('tracking_shipments')->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->pluck('id');
+
+        }
+
+        $containers = DB::table('tracking_containers')->whereIn('tracking_shipment_id', $ids)
+            ->get(['id', 'tracking_shipment_id', 'equipment_reference']);
+
+        $found = $absent = 0;
+
+        $pairs = [];
+
+        foreach ($containers as $container) {
+
+            $shipment = $container->tracking_shipment_id;
+
+            $equipment = $container->equipment_reference;
+
+            $group = $groups[$shipment][$equipment] ?? null;
+
+            if (! $group) {
+
+                continue;
+
+            }
+
+            $found += $group['count'];
+
+            unset($groups[$shipment][$equipment]);
+
+            $pairs[$shipment][$container->id] = $group['documents'];
+
+        }
+
+        foreach ($groups as $remaining) {
+
+            $absent += array_sum(array_column($remaining, 'count'));
+
+        }
+
+        if ($apply && $pairs) {
+
+            $this->saveLinks($pairs);
+
+        }
+
+        return [$found, $absent];
+
+    }
+
+    private function saveLinks(array $pairs): void
+    {
+
+        $ids = array_keys($pairs);
+
+        $numbers = [];
+
+        foreach ($pairs as $shipment => $containers) {
+
+            foreach ($containers as $documents) {
+
+                foreach ($documents as $number => $dates) {
+
+                    $numbers[$shipment][$number] = true;
+
+                }
+
+            }
+
+        }
+
+        $lookup = [];
+
+        $fetch = static fn () => DB::table('tracking_bls')->whereIn('tracking_shipment_id', $ids)->get(['id', 'tracking_shipment_id', 'bl_number']);
+
+        foreach ($fetch() as $bl) {
+
+            $lookup[$bl->tracking_shipment_id][$bl->bl_number] = $bl->id;
+
+            unset($numbers[$bl->tracking_shipment_id][$bl->bl_number]);
+
+        }
+
+        $new = [];
+
+        $now = now();
+
+        foreach ($numbers as $shipment => $missing) {
+
+            foreach ($missing as $number => $_) {
+
+                $new[] = ['tracking_shipment_id' => $shipment, 'bl_number' => (string) $number, 'created_at' => $now, 'updated_at' => $now];
+
+            }
+
+        }
+
+        if ($new) {
+
+            foreach (array_chunk($new, 150) as $chunk) {
+
+                DB::table('tracking_bls')->insert($chunk);
+
+            }
+
+            foreach ($fetch() as $bl) {
+
+                $lookup[$bl->tracking_shipment_id][$bl->bl_number] = $bl->id;
+
+            }
+
+        }
+
+        $existing = [];
+
+        foreach (DB::table('tracking_container_bl')->whereIn('tracking_shipment_id', $ids)->get() as $link) {
+
+            $existing[$link->tracking_container_id][$link->tracking_bl_id] = $link;
+
+        }
+
+        $changes = [];
+
+        foreach ($pairs as $shipment => $containers) {
+
+            foreach ($containers as $container => $documents) {
+
+                foreach ($documents as $number => $dates) {
+
+                    $bl = $lookup[$shipment][$number];
+
+                    $old = $existing[$container][$bl] ?? null;
+
+                    if ($old) {
+
+                        $dates['first_seen_at'] = min($dates['first_seen_at'], $old->first_seen_at);
+
+                        $dates['last_seen_at'] = max($dates['last_seen_at'], $old->last_seen_at);
+
+                        if ($dates['first_seen_at'] === $old->first_seen_at && $dates['last_seen_at'] === $old->last_seen_at) {
+
+                            continue;
 
                         }
 
                     }
 
-                });
+                    $changes[] = ['tracking_shipment_id' => $shipment, 'tracking_container_id' => $container, 'tracking_bl_id' => $bl] + $dates;
+
+                }
 
             }
 
-        });
+        }
 
-        $this->info(($apply ? 'Aplicado' : 'Simulación')." | Payloads $read | Eventos con BL y contenedor $matched | Sin contenedor registrado $missing");
+        foreach (array_chunk($changes, 150) as $chunk) {
 
-        return self::SUCCESS;
+            DB::table('tracking_container_bl')->upsert($chunk, ['tracking_container_id', 'tracking_bl_id'], ['first_seen_at', 'last_seen_at']);
+
+        }
 
     }
 }

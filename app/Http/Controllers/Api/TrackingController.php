@@ -37,6 +37,7 @@ class TrackingController extends Controller
             })
             ->with([
                 'carrier',
+                'containers.bls',
                 'containers.events.location.catalog',
                 'containers.events.transportCall.location.catalog',
                 'events.location.catalog',
@@ -82,6 +83,7 @@ class TrackingController extends Controller
             )
             ->with([
                 'carrier',
+                'containers.bls',
                 'containers.events.location.catalog',
                 'containers.events.transportCall.location.catalog',
                 'events.location.catalog',

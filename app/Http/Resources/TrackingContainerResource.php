@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Tracking\ContainerBlLinks;
 use App\Tracking\DcsaEventFields;
 use App\Tracking\TrackingEventSchedule;
 use App\Tracking\TrackingReportEvents;
@@ -21,6 +22,20 @@ class TrackingContainerResource extends JsonResource
 
         $documents = $events->flatMap(fn ($event) => DcsaEventFields::transportDocuments(['references' => $event->references ?? []]))->unique()->sort()->values();
 
+        $blNumbers = $this->resource->relationLoaded('bls') ? $this->bls->pluck('bl_number') : collect();
+
+        if ($blNumbers->isEmpty()) {
+
+            // Direct queries and bookings awaiting recovery only have event references.
+            $blNumbers = $events->whereStrict('tracking_container_id', $this->id)
+                ->flatMap(fn ($event) => ContainerBlLinks::documents([
+                    'references' => $event->references ?? [],
+                    'documentTypeCode' => $event->document_type_code,
+                    'documentID' => $event->document_id,
+                ]));
+
+        }
+
         $reportEvents = TrackingReportEvents::summarize($events);
 
         $serialize = fn ($event) => $event ? (new TrackingEventResource($event))->resolve($request) : null;
@@ -29,6 +44,7 @@ class TrackingContainerResource extends JsonResource
             'id' => $this->id,
             'shipment_id' => $this->tracking_shipment_id,
             'container_number' => $this->equipment_reference,
+            'bl_numbers' => $blNumbers->uniqueStrict()->sort(SORT_STRING)->values()->all(),
             'transport_document_reference' => $documents->isEmpty() ? null : $documents->implode(', '),
             'iso_code' => $this->iso_equipment_code,
             'has_hapag_live' => filled($this->hapag_live_subscription_id),
