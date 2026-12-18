@@ -62,8 +62,7 @@ class HapagLiveSubscriptions extends Command
             'equipmentReference' => $this->option('container'),
         ], fn ($value) => $value !== null && $value !== '');
 
-        if (in_array($action, ['create', 'update'], true)
-            && rtrim((string) parse_url($body['callbackUrl'] ?? '', PHP_URL_PATH), '/') === '/api/v1/hapag-live/callback') {
+        if (in_array($action, ['create', 'update'], true) && rtrim((string) parse_url($body['callbackUrl'] ?? '', PHP_URL_PATH), '/') === '/api/v1/hapag-live/callback') {
 
             if (blank($body['carrierBookingReference'] ?? null) || blank($body['equipmentReference'] ?? null)) {
 
@@ -138,10 +137,19 @@ class HapagLiveSubscriptions extends Command
 
         }
 
-        // Whitelist output: never print callbacks, secrets or arbitrary response bodies.
+        $showCallback = in_array($action, ['list', 'show'], true);
+
         $data = $response->json();
 
         $items = $action === 'list' ? $data : [$data];
+
+        $headers = ['ID', 'Estado', 'Paquete'];
+
+        if ($showCallback) {
+
+            $headers[] = 'Callback URL';
+
+        }
 
         $rows = [];
 
@@ -149,7 +157,19 @@ class HapagLiveSubscriptions extends Command
 
             if (is_array($item) && isset($item['subscriptionId'])) {
 
-                $rows[] = [$item['subscriptionId'], $item['subscriptionStatus'] ?? '', $item['packageName'] ?? ''];
+                $row = [$item['subscriptionId'], $item['subscriptionStatus'] ?? '', $item['packageName'] ?? ''];
+
+                if ($showCallback) {
+
+                    $callback = data_get($item, 'subscriptionBody.callbackUrl');
+
+                    $row[] = is_string($callback) && filled($callback)
+                        ? \Symfony\Component\Console\Formatter\OutputFormatter::escape($callback)
+                        : 'No disponible';
+
+                }
+
+                $rows[] = $row;
 
             }
 
@@ -157,7 +177,7 @@ class HapagLiveSubscriptions extends Command
 
         if ($rows !== []) {
 
-            $this->table(['ID', 'Estado', 'Paquete'], $rows);
+            $this->table($headers, $rows);
 
         }
 

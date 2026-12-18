@@ -112,8 +112,7 @@ class OperationalBookingRepository
             ->whereIn('carrier.code', config('tracking.source.carrier_codes'))
             ->whereIn('state.code', config('tracking.source.state_codes'))
 
-            // Filtro temporal para las pruebas actuales.
-            ->whereBetween('booking.pol_eta', [now()->subMonth(), now()])
+            ->whereBetween('booking.pol_eta', [now()->subMonth(), now()->addDays(15)])
 
             ->whereNotNull('booking.carrier_booking_number')
             ->where('booking.carrier_booking_number', '<>', '')

@@ -10,6 +10,13 @@ class TrackingShipment extends Model
 {
     protected $guarded = [];
 
+    public function bls(): HasMany
+    {
+
+        return $this->hasMany(TrackingBl::class);
+
+    }
+
     protected function casts(): array
     {
 

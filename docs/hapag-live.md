@@ -23,7 +23,8 @@ php artisan tracking:hapag-live stop --id=SUBSCRIPTION_ID
 
 `create` registra una suscripción real; `update` envía el cuerpo completo definido
 por la configuración y opciones, no un parche. `secret` envía el secreto configurado.
-`stop` cancela la suscripción. El comando no imprime secretos ni URLs de callback.
+`stop` cancela la suscripción. `list` y `show` muestran la URL completa del callback
+registrado en Hapag o `No disponible` si Hapag la omite. Oculta el token antes de compartir la salida.
 Para activar el alta automática, aplicar la migración y configurar
 `HAPAG_LIVE_AUTO_SUBSCRIBE=true` con un callback operativo. Cada sincronización
 exitosa de Hapag-Lloyd encola en `tracking` los contenedores refrigerados que

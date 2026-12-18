@@ -3,11 +3,20 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class TrackingContainer extends Model
 {
     protected $guarded = [];
+
+    public function bls(): BelongsToMany
+    {
+
+        return $this->belongsToMany(TrackingBl::class, 'tracking_container_bl')
+            ->withPivot('tracking_shipment_id', 'first_seen_at', 'last_seen_at');
+
+    }
 
     public function isReefer(): bool
     {

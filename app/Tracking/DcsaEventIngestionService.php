@@ -68,6 +68,8 @@ class DcsaEventIngestionService
 
             $created = 0;
 
+            $raw->received_at = now();
+
             $updated = 0;
 
             foreach ($response->events as $event) {
@@ -154,6 +156,12 @@ class DcsaEventIngestionService
             ],
             $attributes,
         );
+
+        if ($container) {
+
+            ContainerBlLinks::record($container, $event, ($raw->received_at ?? now())->toDateTimeString());
+
+        }
 
         return $trackingEvent;
 
