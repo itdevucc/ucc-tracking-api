@@ -51,6 +51,32 @@ el token contra sus suscripciones de Hapag-Lloyd; no recibe `booking` ni `key` e
 Las suscripciones existentes deben actualizar su callback al nuevo formato.
 El callback acepta un evento con `metadata` y `payload`, o dentro de `event`.
 
+### Diagnóstico de callbacks directos
+
+Cada intento que llega al middleware de Laravel crea una fila en
+`hapag_live_callback_requests` antes de validar el token o el contenido.
+El UUID corresponde al `request_id` de los avisos de rechazo. Las horas están en UTC.
+El cuerpo original está en `payload` y se usa base64 solo para bytes que no sean UTF-8.
+No se copian la URL ni las cabeceras de autenticación. Restringir el acceso a estos
+datos porque el cuerpo y los errores pueden contener información privada.
+
+```sql
+SELECT id, received_at, status, http_status, reason, body_bytes,
+       payload_encoding, payload, error_details
+FROM hapag_live_callback_requests
+ORDER BY received_at DESC
+LIMIT 10;
+```
+
+`received` indica que aún no se registró el resultado. Los demás estados incluyen
+`stored`, `duplicate`, `rejected` y `failed`. En un rechazo, revisar `reason` y
+`error_details` para distinguir cuerpo vacío, JSON inválido, campos ausentes,
+reglas de validación y excepciones. El cuerpo se guarda exclusivamente en la base
+de datos. Si falla la inserción inicial se devuelve HTTP 503 sin procesar el evento.
+Si falla la actualización final, el registro conserva el estado `received`.
+Los rechazos del proxy
+o del servidor web anteriores a Laravel deben consultarse en sus propios registros.
+
 El receptor de confianza reenvía el JSON de la captura a
 `POST /api/v1/hapag-live/events` con un token Bearer que tenga `tracking:write`.
 El cuerpo contiene `booking_db` y `event` con `metadata` y `payload`.

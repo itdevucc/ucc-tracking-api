@@ -13,6 +13,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
 
+        $middleware->prepend(\App\Http\Middleware\CaptureHapagLiveCallback::class);
+
         $middleware->redirectGuestsTo(fn () => route('login'));
 
         $middleware->appendToGroup('web', \Illuminate\Session\Middleware\AuthenticateSession::class);

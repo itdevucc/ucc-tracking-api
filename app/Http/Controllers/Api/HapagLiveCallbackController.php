@@ -34,7 +34,9 @@ class HapagLiveCallbackController extends Controller
 
         if ($reason !== null) {
 
-            Log::warning('Callback HL Live rechazado.', ['reason' => $reason]);
+            $request->attributes->set('hl_rejection', $reason);
+
+            Log::warning('Callback HL Live rechazado.', ['reason' => $reason, 'request_id' => $request->attributes->get('hl_request_id')]);
 
             abort(403);
 
@@ -52,7 +54,9 @@ class HapagLiveCallbackController extends Controller
 
         if ($booking === null) {
 
-            Log::warning('Callback HL Live rechazado.', ['reason' => 'token_mismatch']);
+            $request->attributes->set('hl_rejection', 'token_mismatch');
+
+            Log::warning('Callback HL Live rechazado.', ['reason' => 'token_mismatch', 'request_id' => $request->attributes->get('hl_request_id')]);
 
             abort(403);
 
