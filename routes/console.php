@@ -7,6 +7,13 @@ Schedule::command('tracking:import-bookings --limit=1000')->everyThirtyMinutes()
 // Despacha únicamente shipments cuyo intervalo de consulta ya venció.
 Schedule::command('tracking:dispatch')->everyTenMinutes()->withoutOverlapping();
 
+// Evita consultar dos veces los mismos bookings si el lote anterior sigue en curso.
+Schedule::command('tracking:recover-failed --apply')
+    ->twiceDailyAt(1, 13, 5)
+    ->withoutOverlapping()
+    ->runInBackground()
+    ->appendOutputTo(storage_path('logs/tracking-recover-failed.log'));
+
 // Evita que dos ejecuciones seleccionen el mismo lote de respuestas pendientes.
 Schedule::command('tracking:recover-bls --pending --apply')
     ->everyFifteenMinutes()
