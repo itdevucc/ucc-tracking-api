@@ -18,7 +18,7 @@ return [
     |
     */
 
-    'default' => env('LOG_CHANNEL', 'stack'),
+    'default' => env('LOG_CHANNEL', 'database'),
 
     /*
     |--------------------------------------------------------------------------
@@ -63,6 +63,12 @@ return [
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'debug'),
             'replace_placeholders' => true,
+        ],
+
+        'database' => [
+            'driver' => 'monolog',
+            'handler' => \App\Support\DatabaseLogHandler::class,
+            'level' => env('LOG_LEVEL', 'debug'),
         ],
 
         'daily' => [

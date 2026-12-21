@@ -39,6 +39,8 @@ Route::middleware('auth')->group(function () {
 
 Route::middleware(['auth', 'verified', 'can:manage-users'])->group(function () {
 
+    Route::get('/logs', \App\Http\Controllers\LogController::class)->name('logs.index');
+
     Route::get('/users', [UserController::class, 'index'])->name('users.index');
 
     Route::post('/users', [UserController::class, 'store'])->name('users.store');

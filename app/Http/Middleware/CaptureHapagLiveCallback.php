@@ -130,10 +130,12 @@ class CaptureHapagLiveCallback
         $identity = $request->attributes->get('hl_identity');
 
         $tokenStatus = match (true) {
+
             $identity !== null => 'matched',
             $reason === 'token_mismatch' => 'unmatched',
             in_array($reason, ['missing_token', 'invalid_token', 'missing_server_secret'], true) => $reason,
             default => 'not_checked',
+
         };
 
         if ($reason === 'equipment_conflict' && $identity) {
