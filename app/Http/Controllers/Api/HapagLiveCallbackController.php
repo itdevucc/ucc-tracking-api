@@ -50,12 +50,29 @@ class HapagLiveCallbackController extends Controller
 
         $body = $request->json()->all();
 
-        $event = $body['event'] ?? $body;
+        $items = array_is_list($body) ? $body : [$body];
+
+        $batch = [];
+
+        foreach ($items as $item) {
+
+            $event = $item['event'] ?? $item;
+
+            $batch[] = $this->normalizeEvent($request, $event, $identity['equipment_reference']);
+
+        }
+
+        return $events->storeBatch($identity['booking_reference'], $identity['equipment_reference'], $batch);
+
+    }
+
+    private function normalizeEvent(Request $request, mixed $event, string $reference): mixed
+    {
 
         $equipment = data_get($event, 'payload.equipmentReference');
 
         if ($equipment !== null && (! is_string($equipment) || (trim($equipment) !== ''
-            && strtoupper(trim($equipment)) !== strtoupper(trim($identity['equipment_reference']))))) {
+            && strtoupper(trim($equipment)) !== strtoupper(trim($reference))))) {
 
             $request->attributes->set('hl_rejection', 'equipment_conflict');
 
@@ -65,13 +82,11 @@ class HapagLiveCallbackController extends Controller
 
         if (is_array($event['payload'] ?? null)) {
 
-            $event['payload']['equipmentReference'] = $identity['equipment_reference'];
+            $event['payload']['equipmentReference'] = $reference;
 
         }
 
-        $request->merge(['booking_db' => $identity['booking_reference'], 'event' => $event]);
-
-        return $events($request);
+        return $event;
 
     }
 }

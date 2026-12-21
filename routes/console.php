@@ -7,6 +7,13 @@ Schedule::command('tracking:import-bookings --limit=1000')->everyThirtyMinutes()
 // Despacha únicamente shipments cuyo intervalo de consulta ya venció.
 Schedule::command('tracking:dispatch')->everyTenMinutes()->withoutOverlapping();
 
+// Evita que dos ejecuciones reprocesen los mismos callbacks pendientes.
+Schedule::command('hapag-live:reprocess --apply')
+    ->hourlyAt(15)
+    ->withoutOverlapping()
+    ->runInBackground()
+    ->appendOutputTo(storage_path('logs/hapag-live-reprocess.log'));
+
 // Vincula ubicaciones pendientes con el catálogo.
 Schedule::command('tracking:link-location-catalog')->daily()->withoutOverlapping();
 

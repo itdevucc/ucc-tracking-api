@@ -38,14 +38,27 @@ class HapagLloydConnector implements CarrierTrackingConnector
             'carrierBookingReference' => $shipment->booking_reference
         ];
 
-        return CarrierEventPages::fetch(fn (?string $cursor) => Http::acceptJson()
-            ->withHeaders([
-                'X-IBM-Client-Id' => $clientId,
-                'X-IBM-Client-Secret' => $clientSecret,
-            ])
-            ->beforeSending(fn () => $this->limiter->acquire())
-            ->retry(3, 500, throw: false)
-            ->get(config('tracking.hapag_lloyd.base_url').'/', $cursor === null ? $query : $query + ['cursor' => $cursor]), '2.3.3');
+        return CarrierEventPages::fetch(function (?string $cursor) use ($clientId, $clientSecret, $query) {
+
+            $this->limiter->acquire();
+
+            $response = Http::acceptJson()
+                ->withHeaders([
+                    'X-IBM-Client-Id' => $clientId,
+                    'X-IBM-Client-Secret' => $clientSecret,
+                ])
+                ->withoutRedirecting()
+                ->get(config('tracking.hapag_lloyd.base_url').'/', $cursor === null ? $query : $query + ['cursor' => $cursor]);
+
+            if ($response->tooManyRequests()) {
+
+                $this->limiter->pause((string) $response->header('Retry-After'));
+
+            }
+
+            return $response;
+
+        }, '2.3.3');
 
     }
 }

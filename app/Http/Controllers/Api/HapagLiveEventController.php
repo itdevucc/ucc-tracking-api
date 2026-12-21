@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\TrackingShipment;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -14,7 +15,41 @@ class HapagLiveEventController extends Controller
     public function __invoke(Request $request): JsonResponse
     {
 
-        $data = $request->validate([
+        $data = $request->validate($this->rules());
+
+        return $this->store($data['booking_db'], $data['event']['payload']['equipmentReference'], [[$data['event'], $request->json()->all()]]);
+
+    }
+
+    public function storeBatch(string $booking, string $equipment, array $events): JsonResponse
+    {
+
+        if (! $events) {
+
+            return response()->json(['message' => 'Se requiere al menos un evento.'], 422);
+
+        }
+
+        $records = [];
+
+        foreach ($events as $event) {
+
+            $record = ['booking_db' => $booking, 'event' => $event];
+
+            $data = Validator::make($record, $this->rules())->validate();
+
+            $records[] = [$data['event'], $record];
+
+        }
+
+        return $this->store($booking, $equipment, $records);
+
+    }
+
+    private function rules(): array
+    {
+
+        return [
             'booking_db' => ['required', 'string', 'max:100'],
             'event.metadata.eventID' => ['required', 'string', 'max:191'],
             'event.metadata.eventType' => ['required', 'in:REEFER'],
@@ -30,17 +65,20 @@ class HapagLiveEventController extends Controller
             'event.payload.setpoints.temperatureUnit' => ['required_with:event.payload.setpoints.temperature', 'in:CEL,FAH'],
             'event.payload.geoLocation.latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'event.payload.geoLocation.longitude' => ['nullable', 'numeric', 'between:-180,180'],
-        ]);
+        ];
 
-        $payload = $data['event']['payload'];
+    }
+
+    private function store(string $booking, string $equipment, array $records): JsonResponse
+    {
 
         $shipment = TrackingShipment::query()
-            ->where('booking_reference', $data['booking_db'])
+            ->where('booking_reference', $booking)
             ->whereHas('carrier', fn ($query) => $query->where('connector', 'hapag-lloyd'))
             ->first();
 
         $container = $shipment?->containers()
-            ->where('equipment_reference', strtoupper(trim($payload['equipmentReference'])))
+            ->where('equipment_reference', strtoupper(trim($equipment)))
             ->whereNotNull('hapag_live_subscription_id')
             ->first();
 
@@ -50,45 +88,55 @@ class HapagLiveEventController extends Controller
 
         }
 
-        $created = DB::transaction(function () use ($request, $data, $payload, $container) {
+        $created = DB::transaction(function () use ($records, $container) {
 
-            $inserted = DB::table('hapag_live_events')->insertOrIgnore([
-                'tracking_container_id' => $container->id,
-                'event_id' => $data['event']['metadata']['eventID'],
-                'received_at' => now()->utc()->format('Y-m-d H:i:s'),
-                'payload' => json_encode($request->json()->all(), JSON_THROW_ON_ERROR),
-            ]);
+            $created = false;
 
-            if ($inserted === 0) {
+            foreach ($records as [$event, $record]) {
 
-                return false;
+                $payload = $event['payload'];
+
+                $inserted = DB::table('hapag_live_events')->insertOrIgnore([
+                    'tracking_container_id' => $container->id,
+                    'event_id' => $event['metadata']['eventID'],
+                    'received_at' => now()->utc()->format('Y-m-d H:i:s'),
+                    'payload' => json_encode($record, JSON_THROW_ON_ERROR),
+                ]);
+
+                if ($inserted === 0) {
+
+                    continue;
+
+                }
+
+                $measurements = $payload['measurements'] ?? [];
+
+                if ($payload['reeferEventTypeCode'] === 'MEAS' && isset($measurements['returnAir'])) {
+
+                    $setpoints = $payload['setpoints'] ?? [];
+
+                    $unit = $measurements['temperatureUnit'];
+
+                    $container->temperatureReadings()->updateOrCreate(
+                        ['measured_at' => Carbon::parse($payload['eventDateTime'])->utc()->format('Y-m-d H:i:s')],
+                        [
+                            'temperature_celsius' => $this->celsius($measurements['returnAir'], $unit),
+                            'ambient_temperature_celsius' => $this->celsius($measurements['ambientTemperature'] ?? null, $unit),
+                            'supply_air_celsius' => $this->celsius($measurements['supplyAir'] ?? null, $unit),
+                            'setpoint_celsius' => $this->celsius($setpoints['temperature'] ?? null, $setpoints['temperatureUnit'] ?? null),
+                            'power_status' => $measurements['power'] ?? null,
+                            'latitude' => $payload['geoLocation']['latitude'] ?? null,
+                            'longitude' => $payload['geoLocation']['longitude'] ?? null,
+                        ],
+                    );
+
+                }
+
+                $created = true;
 
             }
 
-            $measurements = $payload['measurements'] ?? [];
-
-            if ($payload['reeferEventTypeCode'] === 'MEAS' && isset($measurements['returnAir'])) {
-
-                $setpoints = $payload['setpoints'] ?? [];
-
-                $unit = $measurements['temperatureUnit'];
-
-                $container->temperatureReadings()->updateOrCreate(
-                    ['measured_at' => Carbon::parse($payload['eventDateTime'])->utc()->format('Y-m-d H:i:s')],
-                    [
-                        'temperature_celsius' => $this->celsius($measurements['returnAir'], $unit),
-                        'ambient_temperature_celsius' => $this->celsius($measurements['ambientTemperature'] ?? null, $unit),
-                        'supply_air_celsius' => $this->celsius($measurements['supplyAir'] ?? null, $unit),
-                        'setpoint_celsius' => $this->celsius($setpoints['temperature'] ?? null, $setpoints['temperatureUnit'] ?? null),
-                        'power_status' => $measurements['power'] ?? null,
-                        'latitude' => $payload['geoLocation']['latitude'] ?? null,
-                        'longitude' => $payload['geoLocation']['longitude'] ?? null,
-                    ],
-                );
-
-            }
-
-            return true;
+            return $created;
 
         });
 

@@ -91,7 +91,7 @@ class DcsaEventIngestionService
             $shipment->update([
                 'canonical_status' => $latest?->canonical_status ?? ($response->events === [] ? $shipment->canonical_status : 'UNKNOWN'),
                 'last_synced_at' => now(),
-                'next_sync_at' => now()->addMinutes(config('tracking.sync.interval_minutes')),
+                'next_sync_at' => now()->addMinutes($this->pollingMinutes($shipment)),
                 'consecutive_failures' => 0,
                 'last_error' => null,
             ]);
@@ -103,6 +103,27 @@ class DcsaEventIngestionService
             return compact('created', 'updated');
 
         });
+
+    }
+
+    private function pollingMinutes(TrackingShipment $shipment): int
+    {
+
+        if ($shipment->carrier->connector !== 'hapag-lloyd') {
+
+            return (int) config('tracking.sync.interval_minutes');
+
+        }
+
+        $movement = $shipment->events()
+            ->where('event_type', 'TRANSPORT')
+            ->where('event_classifier_code', 'ACT')
+            ->whereIn('event_code', ['DEPA', 'ARRI'])
+            ->where('event_date_time', '<=', now())
+            ->whereHas('transportCall', fn ($query) => $query->where('mode_of_transport', 'VESSEL'))
+            ->latest('event_date_time')->latest('id')->value('event_code');
+
+        return $movement === 'DEPA' ? 720 : 360;
 
     }
 

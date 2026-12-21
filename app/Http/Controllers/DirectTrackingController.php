@@ -29,6 +29,11 @@ class DirectTrackingController extends Controller
 
             $response = $connectors->for($carrier->connector)->fetch(new TrackingShipment(['booking_reference' => $input['booking']]));
 
+        } catch (\App\Tracking\HapagPollingPaused $pause) {
+
+            return response()->json(['message' => $pause->getMessage()], 429)
+                ->header('Retry-After', $pause->seconds);
+
         } catch (LockTimeoutException $exception) {
 
             return response()->json(['message' => 'La naviera tiene otras consultas en curso. Espera unos segundos e intenta nuevamente.'], 429);
