@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\DB;
 class RecoverContainerBls extends Command
 {
     protected $signature = 'tracking:recover-bls {--shipment= : ID interno del booking} {--apply : Guardar relaciones}
+        {--pending : Revisar hasta 1000 respuestas pendientes, empezando por las más recientes}
+        {--initial : Revisar todo el historial pendiente, incluidos los shipments finalizados}
         {--after=0 : Último ID de payload de un lote completado}';
 
     protected $description = 'Recupera relaciones explícitas de BL con contenedores existentes';
@@ -29,14 +31,38 @@ class RecoverContainerBls extends Command
 
         $apply = $this->option('apply');
 
+        $initial = $this->option('initial');
+
+        if ($initial && $this->option('pending')) {
+
+            $this->error('Usa --initial para la revisión completa o --pending para la periódica.');
+
+            return self::INVALID;
+
+        }
+
         $query = DB::table('tracking_raw_payloads')
             ->where('processing_status', 'PROCESSED')
-            ->whereNotNull('tracking_shipment_id')
+            ->whereIn('tracking_shipment_id', $this->eligibleShipments()->select('id'))
             ->where('id', '>', (int) $after);
 
         if ($id !== null) {
 
             $query->where('tracking_shipment_id', $id);
+
+        }
+
+        if ($initial || $this->option('pending')) {
+
+            $query->whereNull('bl_checked_at');
+
+        }
+
+        if ($this->option('pending')) {
+
+            $pending = (clone $query)->orderByDesc('id')->limit(1000)->pluck('id');
+
+            $query->whereIn('id', $pending);
 
         }
 
@@ -51,7 +77,7 @@ class RecoverContainerBls extends Command
         $read = $matched = $missing = 0;
 
         $query->select('id', 'tracking_shipment_id', 'payload', 'created_at', 'received_at')
-            ->chunkById(200, function ($batch) use ($apply, $total, &$read, &$matched, &$missing) {
+            ->chunkById($initial ? 1000 : 200, function ($batch) use ($apply, $total, &$read, &$matched, &$missing) {
 
                 $groups = [];
 
@@ -89,17 +115,27 @@ class RecoverContainerBls extends Command
 
                 }
 
-                if ($groups) {
+                if ($apply) {
 
-                    [$found, $absent] = $apply
-                        ? DB::transaction(fn () => $this->process($groups, true), 3)
-                        : $this->process($groups, false);
+                    [$found, $absent] = DB::transaction(function () use ($groups, $batch) {
 
-                    $matched += $found;
+                        $result = $this->process($groups, true);
 
-                    $missing += $absent;
+                        DB::table('tracking_raw_payloads')->whereIn('id', $batch->pluck('id'))->update(['bl_checked_at' => now()]);
+
+                        return $result;
+
+                    }, 3);
+
+                } else {
+
+                    [$found, $absent] = $this->process($groups, false);
 
                 }
+
+                $matched += $found;
+
+                $missing += $absent;
 
                 $read += $batch->count();
 
@@ -113,15 +149,39 @@ class RecoverContainerBls extends Command
 
     }
 
+    private function eligibleShipments(): \Illuminate\Database\Query\Builder
+    {
+
+        $shipments = DB::table('tracking_shipments');
+
+        if (! $this->option('initial')) {
+
+            $shipments->whereNull('tracking_completed_at');
+
+        }
+
+        return $shipments;
+
+    }
+
     private function process(array $groups, bool $apply): array
     {
+
+        if (! $groups) {
+
+            return [0, 0];
+
+        }
 
         $ids = array_keys($groups);
 
         if ($apply) {
 
             // Same lock order as ingestion. Decode payloads before taking locks.
-            DB::table('tracking_shipments')->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->pluck('id');
+            $ids = $this->eligibleShipments()->whereIn('id', $ids)
+                ->orderBy('id')->lockForUpdate()->pluck('id')->all();
+
+            $groups = array_intersect_key($groups, array_flip($ids));
 
         }
 

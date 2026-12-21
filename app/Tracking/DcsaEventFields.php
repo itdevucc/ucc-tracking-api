@@ -13,46 +13,55 @@ class DcsaEventFields
 
         }
 
-        $references = collect($event['references'] ?? [])
-            ->filter(fn ($reference) => ($reference['referenceType'] ?? null) === 'EQ')
-            ->pluck('referenceValue')->filter()->unique()->values();
+        $equipment = self::referenceValues($event, ['EQ']);
 
-        return $references->count() === 1 ? $references->first() : null;
+        return count($equipment) === 1 ? $equipment[0] : null;
 
     }
 
     public static function transportDocuments(array $event): array
     {
 
-        $references = $event['documentReferences'] ?? $event['references'] ?? [];
+        return self::referenceValues($event, ['TRD', 'BOL', 'BL']);
 
-        if ($references && ! array_is_list($references)) {
+    }
 
-            $references = [$references];
+    private static function referenceValues(array $event, array $types): array
+    {
 
-        }
+        $values = [];
 
-        $documents = [];
+        foreach (['documentReferences', 'references'] as $field) {
 
-        foreach ($references as $reference) {
+            $references = $event[$field] ?? [];
 
-            $type = strtoupper((string) ($reference['documentReferenceType'] ?? $reference['referenceType'] ?? $reference['type'] ?? ''));
+            if (! is_array($references)) {
 
-            $value = $reference['documentReferenceValue'] ?? $reference['referenceValue'] ?? $reference['value'] ?? null;
+                continue;
 
-            if (in_array($type, ['TRD', 'BOL', 'BL'], true) && filled($value)) {
+            }
 
-                $documents[] = (string) $value;
+            foreach (array_is_list($references) ? $references : [$references] as $reference) {
+
+                $type = $reference['documentReferenceType'] ?? $reference['referenceType'] ?? $reference['type'] ?? '';
+
+                $value = $reference['documentReferenceValue'] ?? $reference['referenceValue'] ?? $reference['value'] ?? null;
+
+                if (is_string($type) && in_array(strtoupper($type), $types, true) && is_scalar($value) && filled($value)) {
+
+                    $values[] = trim((string) $value);
+
+                }
 
             }
 
         }
 
-        $documents = array_values(array_unique($documents));
+        $values = array_unique($values);
 
-        sort($documents, SORT_STRING);
+        sort($values, SORT_STRING);
 
-        return $documents;
+        return $values;
 
     }
 
