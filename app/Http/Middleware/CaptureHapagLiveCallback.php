@@ -52,6 +52,7 @@ class CaptureHapagLiveCallback
             Log::critical('No se pudo guardar el callback HL Live.', ['request_id' => $id, 'error' => $error::class]);
 
             return response()->json(['message' => 'Callback storage unavailable'], 503);
+
         }
 
         try {
@@ -120,30 +121,32 @@ class CaptureHapagLiveCallback
 
                 $details['json_error'] = json_last_error_msg();
 
-            } elseif ($reason === 'missing_equipment') {
-
-                $event = $json['event'] ?? $json;
-
-                $details['expected_field'] = (isset($json['event']) ? 'event.' : '').'payload.equipmentReference';
-
-                $value = data_get($event, 'payload.equipmentReference', new \stdClass);
-
-                $details['field_error'] = match (true) {
-
-                    $value instanceof \stdClass => 'absent',
-                    $value === null => 'null',
-                    is_string($value) && trim($value) === '' => 'blank',
-                    default => 'unexpected_type: '.get_debug_type($value),
-
-                };
-
             }
 
             $reason ??= $code === 404 && $request->route() ? 'subscription_not_found' : 'http_'.$code;
 
         }
 
-        $changes = [
+        $identity = $request->attributes->get('hl_identity');
+
+        $tokenStatus = match (true) {
+            $identity !== null => 'matched',
+            $reason === 'token_mismatch' => 'unmatched',
+            in_array($reason, ['missing_token', 'invalid_token', 'missing_server_secret'], true) => $reason,
+            default => 'not_checked',
+        };
+
+        if ($reason === 'equipment_conflict' && $identity) {
+
+            $details['equipment_conflict'] = [
+                'expected' => $identity['equipment_reference'],
+                'received' => data_get($json['event'] ?? $json, 'payload.equipmentReference'),
+            ];
+
+        }
+
+        $changes = ($identity ?? []) + [
+            'token_status' => $tokenStatus,
             'finished_at' => now('UTC')->format('Y-m-d H:i:s.u'),
             'http_status' => $code,
             'status' => match (true) {

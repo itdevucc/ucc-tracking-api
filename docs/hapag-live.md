@@ -61,12 +61,23 @@ No se copian la URL ni las cabeceras de autenticación. Restringir el acceso a e
 datos porque el cuerpo y los errores pueden contener información privada.
 
 ```sql
-SELECT id, received_at, status, http_status, reason, body_bytes,
+SELECT id, received_at, booking_reference, equipment_reference, token_status,
+       tracking_shipment_id, tracking_container_id, status, http_status, reason, body_bytes,
        payload_encoding, payload, error_details
 FROM hapag_live_callback_requests
 ORDER BY received_at DESC
 LIMIT 10;
 ```
+
+Cada solicitud se analiza automáticamente después de guardar el cuerpo. El servidor
+compara el token con los generados para las suscripciones de Hapag registradas.
+La URL identifica el booking y el contenedor. Si el evento omite el equipo,
+se completa con el de la suscripción y se conserva intacto el cuerpo de auditoría.
+Un equipo distinto se rechaza con HTTP 403 y motivo `equipment_conflict`.
+`matched` identifica el booking y el contenedor incluso en un rechazo HTTP 403.
+`unmatched` indica que ninguna suscripción registrada coincide. Las discrepancias
+se guardan en `error_details.equipment_conflict`. El token de la URL no se persiste.
+Los registros anteriores sin token ni identificación no se pueden vincular por token.
 
 `received` indica que aún no se registró el resultado. Los demás estados incluyen
 `stored`, `duplicate`, `rejected` y `failed`. En un rechazo, revisar `reason` y
