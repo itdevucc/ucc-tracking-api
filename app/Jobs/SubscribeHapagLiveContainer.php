@@ -4,8 +4,8 @@ namespace App\Jobs;
 
 use App\Models\TrackingContainer;
 use App\Models\TrackingShipment;
-use App\Tracking\HapagLiveClient;
 use App\Tracking\HapagLiveCallback;
+use App\Tracking\HapagLiveClient;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -48,7 +48,7 @@ class SubscribeHapagLiveContainer implements ShouldBeUnique, ShouldQueue
 
         $shipment = TrackingShipment::with('carrier')->find($container->tracking_shipment_id);
 
-        if ($shipment?->carrier?->connector !== 'hapag-lloyd') {
+        if (! $shipment?->sync_enabled || $shipment->tracking_completed_at || $shipment->carrier?->connector !== 'hapag-lloyd') {
 
             return;
 

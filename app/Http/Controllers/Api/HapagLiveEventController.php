@@ -4,11 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\TrackingShipment;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
 class HapagLiveEventController extends Controller
 {
@@ -85,6 +85,20 @@ class HapagLiveEventController extends Controller
         if (! $container) {
 
             return response()->json(['message' => 'No se encontró una suscripción para el booking y contenedor indicados.'], 404);
+
+        }
+
+        // Delayed callbacks may still contain valid measurements from the trip.
+        if ($shipment->tracking_completed_at) {
+
+            $records = array_filter($records, fn ($record) => Carbon::parse($record[0]['payload']['eventDateTime'])->lte($shipment->tracking_completed_at)
+            );
+
+            if (! $records) {
+
+                return response()->json(['status' => 'tracking_completed'], 202);
+
+            }
 
         }
 

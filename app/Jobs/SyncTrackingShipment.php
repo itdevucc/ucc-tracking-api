@@ -8,10 +8,10 @@ use App\Tracking\CarrierConnectorManager;
 use App\Tracking\CarrierTrackingAvailability;
 use App\Tracking\DcsaEventIngestionService;
 use App\Tracking\HapagPollingPaused;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class SyncTrackingShipment implements ShouldBeUnique, ShouldQueue
@@ -49,8 +49,7 @@ class SyncTrackingShipment implements ShouldBeUnique, ShouldQueue
         CarrierConnectorManager $connectors,
         DcsaEventIngestionService $ingestion,
         CarrierTrackingAvailability $availability,
-    ): void
-    {
+    ): void {
 
         $shipment = $this->shipment->fresh('carrier');
 
@@ -107,7 +106,7 @@ class SyncTrackingShipment implements ShouldBeUnique, ShouldQueue
 
         }
 
-        if ($shipment->carrier->connector === 'hapag-lloyd' && config('tracking.hapag_live.auto_subscribe')) {
+        if ($shipment->sync_enabled && ! $shipment->tracking_completed_at && $shipment->carrier->connector === 'hapag-lloyd' && config('tracking.hapag_live.auto_subscribe')) {
 
             $this->subscribeReefers($shipment);
 

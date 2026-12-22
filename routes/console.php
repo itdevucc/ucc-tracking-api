@@ -37,3 +37,10 @@ Schedule::command('msc:process --limit=1000')
     ->withoutOverlapping()
     ->runInBackground()
     ->appendOutputTo(storage_path('logs/msc-service-bus-process.log'));
+
+// Una pausa por errores no equivale al cierre del viaje.
+Schedule::command('tracking:hapag-live-stop-completed --apply --isolated')
+    ->everyTenMinutes()
+    ->withoutOverlapping()
+    ->runInBackground()
+    ->appendOutputTo(storage_path('logs/hapag-live-stop.log'));
