@@ -25,6 +25,10 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::delete('/auth/tokens', [ApiTokenController::class, 'destroyAll']);
 
+    Route::post('/v1/hapag-live/bookings', [TrackingController::class, 'hapagLiveBookings'])
+        ->middleware('ability:tracking:read')
+        ->name('api.hapag-live.bookings');
+
     Route::post('/v1/hapag-live/events', HapagLiveEventController::class)
         ->middleware('ability:tracking:write')
         ->name('api.hapag-live.events');

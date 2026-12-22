@@ -11,6 +11,24 @@ use Illuminate\Http\Request;
 
 class TrackingController extends Controller
 {
+    public function hapagLiveBookings(Request $request): JsonResponse
+    {
+
+        $input = $request->validate([
+            'bookings' => ['required', 'array', 'max:1500'],
+            'bookings.*' => ['required', 'string', 'max:100'],
+        ]);
+
+        $numbers = TrackingShipment::query()
+            ->whereIn('booking_reference', $input['bookings'])
+            ->whereRelation('carrier', 'connector', 'hapag-lloyd')
+            ->whereHas('containers', fn ($query) => $query->where('hapag_live_subscription_id', '<>', ''))
+            ->distinct()->pluck('booking_reference');
+
+        return response()->json(['data' => $numbers]);
+
+    }
+
     /** Read stored tracking in bounded batches; never contact carriers from a report. */
     public function batch(Request $request): JsonResponse
     {
